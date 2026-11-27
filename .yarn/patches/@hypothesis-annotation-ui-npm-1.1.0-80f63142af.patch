@@ -1,14 +1,15 @@
 diff --git a/lib/utils/render-markdown.js b/lib/utils/render-markdown.js
-index ae9c65e2d8358948d3be910faf156caed268b750..f7ec42f80f5752b4d343ee19cf00ec14cb75647a 100644
+index ae9c65e2d8358948d3be910faf156caed268b750..f2517ee6125d93b00e70f9169ccc960bc67c6192 100644
 --- a/lib/utils/render-markdown.js
 +++ b/lib/utils/render-markdown.js
-@@ -123,6 +123,18 @@ function insertMath(html, mathBlocks) {
+@@ -123,6 +123,19 @@ function insertMath(html, mathBlocks) {
   * @return - A string of sanitized HTML.
   */
  export function renderMathAndMarkdown(markdown) {
-+  // A page embedding the sidebar may render comments itself, by defining
-+  // `window.__annotatorRenderMarkdown`. Its HTML is sanitized as this
-+  // function's own is, allowing only its own `annotator-*` elements.
++  // The sidebar app's own page may render comments itself, by defining
++  // `window.__annotatorRenderMarkdown` before the app starts. Its HTML is
++  // sanitized as this function's own is, allowing only its own `annotator-*`
++  // elements. Exports of annotations render comments through it too.
 +  if (window.__annotatorRenderMarkdown) {
 +    return DOMPurify.sanitize(window.__annotatorRenderMarkdown(markdown), {
 +      CUSTOM_ELEMENT_HANDLING: {

@@ -2733,14 +2733,14 @@ __metadata:
 
 "@hypothesis/annotation-ui@patch:@hypothesis/annotation-ui@npm%3A1.1.0#./.yarn/patches/@hypothesis-annotation-ui-npm-1.1.0-80f63142af.patch::locator=hypothesis%40workspace%3A.":
   version: 1.1.0
-  resolution: "@hypothesis/annotation-ui@patch:@hypothesis/annotation-ui@npm%3A1.1.0#./.yarn/patches/@hypothesis-annotation-ui-npm-1.1.0-80f63142af.patch::version=1.1.0&hash=9f409f&locator=hypothesis%40workspace%3A."
+  resolution: "@hypothesis/annotation-ui@patch:@hypothesis/annotation-ui@npm%3A1.1.0#./.yarn/patches/@hypothesis-annotation-ui-npm-1.1.0-80f63142af.patch::version=1.1.0&hash=e35ba3&locator=hypothesis%40workspace%3A."
   peerDependencies:
     "@hypothesis/frontend-shared": ^10.2.0
     dompurify: ^3.0.0
     escape-html: ^1.0.3
     katex: ^0.16.0
     showdown: ^2.0.0
-  checksum: 81242bba9d910e85969ed9dc55fdfbcbebcf4be0c1ec1c802591ff1f6adfce66333892a8f9f35c360620364a6d7e8908f87bc94b889ede25d450dcde43bf8c01
+  checksum: 6b15b823b412761b774541a93a2b5dfd56eff039ce1347aedbc89fa5edf147d8e9b20f4392e555128269965f7bed7c5aa670829ec562bd9df77e258e1b9ddf35
   languageName: node
   linkType: hard
 
