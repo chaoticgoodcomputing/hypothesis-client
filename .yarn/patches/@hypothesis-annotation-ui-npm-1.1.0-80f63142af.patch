@@ -1,15 +1,22 @@
 diff --git a/lib/utils/render-markdown.js b/lib/utils/render-markdown.js
-index ae9c65e2d8358948d3be910faf156caed268b750..185617f1b68da2f32dac5896deb97744574fa54f 100644
+index ae9c65e2d8358948d3be910faf156caed268b750..f7ec42f80f5752b4d343ee19cf00ec14cb75647a 100644
 --- a/lib/utils/render-markdown.js
 +++ b/lib/utils/render-markdown.js
-@@ -123,6 +123,11 @@ function insertMath(html, mathBlocks) {
+@@ -123,6 +123,18 @@ function insertMath(html, mathBlocks) {
   * @return - A string of sanitized HTML.
   */
  export function renderMathAndMarkdown(markdown) {
-+  // The Annotator's (packages/annotator/plugin/frames/sidebar.ts): Obsidian renders the comment,
-+  // when the sidebar's page asks to.
++  // A page embedding the sidebar may render comments itself, by defining
++  // `window.__annotatorRenderMarkdown`. Its HTML is sanitized as this
++  // function's own is, allowing only its own `annotator-*` elements.
 +  if (window.__annotatorRenderMarkdown) {
-+    return window.__annotatorRenderMarkdown(markdown);
++    return DOMPurify.sanitize(window.__annotatorRenderMarkdown(markdown), {
++      CUSTOM_ELEMENT_HANDLING: {
++        tagNameCheck: /^annotator-/,
++        attributeNameCheck: /^data-/,
++        allowCustomizedBuiltInElements: false,
++      },
++    });
 +  }
    // KaTeX takes care of escaping its input, so we want to avoid passing its
    // output through the HTML sanitizer. Therefore we first extract the math
