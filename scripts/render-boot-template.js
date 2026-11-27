@@ -22,7 +22,9 @@ export function renderBootTemplate(src, dest) {
     ? `${process.env.SIDEBAR_APP_URL}`
     : `${localhost}:5000/app.html`;
 
-  const { version } = JSON.parse(readFileSync('./package.json').toString());
+  const version =
+    process.env.HYPOTHESIS_VERSION ||
+    JSON.parse(readFileSync('./package.json').toString()).version;
 
   // nb. Replace `isProd` with `false` here to test a production build of the client
   // served locally.

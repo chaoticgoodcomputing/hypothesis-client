@@ -78,8 +78,9 @@ function bundleConfig({ name, entry, format = 'es' }) {
         preventAssignment: true,
         values: {
           'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV),
-          __VERSION__: JSON.parse(readFileSync('./package.json').toString())
-            .version,
+          __VERSION__:
+            process.env.HYPOTHESIS_VERSION ||
+            JSON.parse(readFileSync('./package.json').toString()).version,
         },
       }),
       babel({
