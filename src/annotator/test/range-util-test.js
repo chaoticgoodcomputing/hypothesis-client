@@ -301,6 +301,103 @@ describe('annotator/range-util', () => {
     });
   });
 
+  describe('selectedRange in shadow DOM', () => {
+    let container;
+    let host;
+    let text;
+
+    beforeEach(() => {
+      container = document.createElement('div');
+      host = document.createElement('div');
+      host.attachShadow({ mode: 'open' }).innerHTML = '<p>Shadow text</p>';
+      text = host.shadowRoot.querySelector('p').firstChild;
+      container.append('Before ', host);
+    });
+
+    // Create a selection which is reported as Chrome and Safari report one
+    // inside `host`.
+    function createSelection(composedRange) {
+      const range = new Range();
+      range.setStartBefore(host);
+      return {
+        rangeCount: 1,
+        getRangeAt: () => range,
+        getComposedRanges: sinon.stub().returns([composedRange]),
+      };
+    }
+
+    it('returns range in shadow root', () => {
+      const selection = createSelection(createRange(text, 0, 6));
+
+      const range = selectedRange(selection);
+
+      assert.equal(range.startContainer, text);
+      assert.equal(range.toString(), 'Shadow');
+      assert.calledWith(selection.getComposedRanges, {
+        shadowRoots: [host.shadowRoot],
+      });
+    });
+
+    it('returns range in shadow root reported by `getRangeAt`', () => {
+      const range = createRange(text, 0, 6);
+      const selection = { rangeCount: 1, getRangeAt: () => range };
+      assert.equal(selectedRange(selection), range);
+    });
+
+    it('returns `null` if selection is collapsed', () => {
+      const selection = createSelection(createRange(text, 1, 1));
+      assert.isNull(selectedRange(selection));
+    });
+
+    it('returns `null` if selection is not inside one shadow root', () => {
+      for (const [start, end] of [
+        [container, container],
+        [text, container],
+      ]) {
+        const range = new StaticRange({
+          startContainer: start,
+          startOffset: 0,
+          endContainer: end,
+          endOffset: 1,
+        });
+        assert.isNull(selectedRange(createSelection(range)));
+      }
+    });
+
+    it('returns `null` if `getComposedRanges` fails', () => {
+      const selection = createSelection();
+      selection.getComposedRanges.throws(new TypeError());
+      assert.isNull(selectedRange(selection));
+    });
+
+    it('does not call `getComposedRanges` for selections outside shadow roots', () => {
+      const selection = createSelection();
+
+      for (const [node, offset] of [
+        // Text node
+        [container.firstChild, 2],
+        // Before text node, and at end of element
+        [container, 0],
+        [container, 2],
+        // Before element without shadow root
+        [host.shadowRoot, 0],
+      ]) {
+        const range = new Range();
+        range.setStart(node, offset);
+        selection.getRangeAt = () => range;
+        assert.isNull(selectedRange(selection));
+      }
+
+      // Non-collapsed selection
+      const range = new Range();
+      range.selectNode(host);
+      selection.getRangeAt = () => range;
+      assert.equal(selectedRange(selection), range);
+
+      assert.notCalled(selection.getComposedRanges);
+    });
+  });
+
   describe('isSelectionBackwards', () => {
     let container;
 

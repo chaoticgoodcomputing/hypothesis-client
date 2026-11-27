@@ -47,6 +47,26 @@ describe('annotator/anchoring/rendered-text', () => {
       assert.deepEqual(brPositionsInText, [3]);
     });
 
+    it('walks children returned by `childNodes` and reports text nodes', () => {
+      const container = document.createElement('div');
+      container.innerHTML = '<p>foo<br>bar</p><p>skipped</p>';
+      const [first] = container.children;
+
+      const onTextNode = sinon.stub();
+
+      const { text } = renderedTextOf(
+        container,
+        el => (el === container ? [first] : [...el.childNodes]),
+        onTextNode,
+      );
+
+      assert.equal(text, 'foo bar');
+      assert.deepEqual(onTextNode.args, [
+        [first.firstChild, 0],
+        [first.lastChild, 4],
+      ]);
+    });
+
     it('records the position of each <br> in document order', () => {
       const container = document.createElement('div');
       container.innerHTML = '<p>a<br>b<br>c</p>';

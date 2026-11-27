@@ -6,6 +6,10 @@ export function nodeIsText(node: Node): node is Text {
   return node.nodeType === Node.TEXT_NODE;
 }
 
+export function nodeIsShadowRoot(node: Node | null): node is ShadowRoot {
+  return node?.nodeType === Node.DOCUMENT_FRAGMENT_NODE && 'host' in node;
+}
+
 /**
  * Return true if the event target is in an editable context where we should
  * not intercept keyboard shortcuts (e.g. user is typing).

@@ -12,6 +12,7 @@ class FakeTextRange {
 describe('HTMLIntegration', () => {
   let features;
   let fakeHTMLAnchoring;
+  let fakeShadowDOMAnchoring;
   let fakeHTMLMetadata;
   let fakeGuessMainContentArea;
   let fakePreserveScrollPosition;
@@ -22,6 +23,11 @@ describe('HTMLIntegration', () => {
     features = new FeatureFlags();
 
     fakeHTMLAnchoring = {
+      anchor: sinon.stub(),
+      describe: sinon.stub(),
+    };
+
+    fakeShadowDOMAnchoring = {
       anchor: sinon.stub(),
       describe: sinon.stub(),
     };
@@ -46,6 +52,7 @@ describe('HTMLIntegration', () => {
     const HTMLMetadata = sinon.stub().returns(fakeHTMLMetadata);
     $imports.$mock({
       '../anchoring/html': fakeHTMLAnchoring,
+      '../anchoring/shadow-dom': fakeShadowDOMAnchoring,
       '../anchoring/text-range': { TextRange: FakeTextRange },
       '../util/navigation-observer': {
         NavigationObserver: FakeNavigationObserver,
@@ -109,6 +116,70 @@ describe('HTMLIntegration', () => {
 
     await integration.anchor(root, selectors);
     assert.calledWith(fakeHTMLAnchoring.anchor, root, selectors);
+  });
+
+  describe('shadow DOM', () => {
+    const position = { type: 'TextPositionSelector', start: 0, end: 4 };
+    const quote = { type: 'TextQuoteSelector', exact: 'text' };
+    let root;
+    let host;
+
+    beforeEach(() => {
+      root = document.createElement('div');
+      host = document.createElement('div');
+      host.attachShadow({ mode: 'open' }).innerHTML = 'Bare<p>Text</p>';
+      root.append(host);
+    });
+
+    it('anchors a lone quote using shadow DOM anchoring', async () => {
+      await createIntegration().anchor(root, [quote]);
+      assert.calledWith(fakeShadowDOMAnchoring.anchor, root, quote);
+      assert.notCalled(fakeHTMLAnchoring.anchor);
+    });
+
+    [[position], [position, quote]].forEach(selectors => {
+      it('anchors other selectors using HTML anchoring', async () => {
+        await createIntegration().anchor(root, selectors);
+        assert.calledWith(fakeHTMLAnchoring.anchor, root, selectors);
+        assert.notCalled(fakeShadowDOMAnchoring.anchor);
+      });
+    });
+
+    it('anchors a lone quote using HTML anchoring if there are no shadow roots', async () => {
+      host.remove();
+      await createIntegration().anchor(root, [quote]);
+      assert.calledWith(fakeHTMLAnchoring.anchor, root, [quote]);
+      assert.notCalled(fakeShadowDOMAnchoring.anchor);
+    });
+
+    it('describes ranges using shadow DOM anchoring', () => {
+      const range = new Range();
+      range.selectNodeContents(host.shadowRoot.querySelector('p'));
+      createIntegration().describe(root, range);
+      assert.calledWith(fakeShadowDOMAnchoring.describe, root, range);
+      assert.notCalled(fakeHTMLAnchoring.describe);
+    });
+
+    it('does not allow annotating text directly in shadow root', () => {
+      const trimmedRange = sinon
+        .stub(FakeTextRange, 'trimmedRange')
+        .throws(new Error('Text node has no parent'));
+      try {
+        const integration = createIntegration();
+        const range = new Range();
+        range.selectNodeContents(host.shadowRoot.firstChild);
+        assert.isNull(integration.getAnnotatableRange(range));
+        range.selectNodeContents(host.shadowRoot);
+        assert.isNull(integration.getAnnotatableRange(range));
+
+        range.selectNodeContents(host.shadowRoot.querySelector('p'));
+        range.setStart(range.startContainer.firstChild, 0);
+        range.setEnd(range.startContainer, 4);
+        assert.throws(() => integration.getAnnotatableRange(range));
+      } finally {
+        trimmedRange.restore();
+      }
+    });
   });
 
   describe('#describe', () => {

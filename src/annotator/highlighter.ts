@@ -5,6 +5,9 @@ import type { ShapeAnchor } from '../types/annotator';
 import type { HighlightCluster } from '../types/shared';
 import { isInPlaceholder } from './anchoring/placeholder';
 import { isNodeInRange } from './range-util';
+import { pageShadowRoot } from './util/flat-tree';
+import { nodeIsShadowRoot } from './util/node';
+import { addHighlightStyles, removeHighlightStyles } from './util/shadow-root';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
@@ -28,8 +31,25 @@ export class Highlighter {
   /** The root element within which all highlighted content and highlights live. */
   root: HTMLElement;
 
+  /** Shadow roots within {@link root} which contain highlights. */
+  private _shadowRoots: Set<ShadowRoot>;
+
   constructor(root: HTMLElement = document.body) {
     this.root = root;
+    this._shadowRoots = new Set();
+  }
+
+  /**
+   * Style highlights in a shadow root, which the document's styles and the
+   * class set on {@link root} do not reach.
+   */
+  private _addShadowRoot(shadowRoot: ShadowRoot) {
+    this._shadowRoots.add(shadowRoot);
+    addHighlightStyles(shadowRoot);
+    shadowRoot.host.classList.toggle(
+      showHighlightsClass,
+      this.root.classList.contains(showHighlightsClass),
+    );
   }
 
   /**
@@ -129,6 +149,11 @@ export class Highlighter {
       nodes.forEach(node => highlightEl.appendChild(node));
 
       highlights.push(highlightEl);
+
+      const highlightRoot = highlightEl.getRootNode();
+      if (nodeIsShadowRoot(highlightRoot)) {
+        this._addShadowRoot(highlightRoot);
+      }
     });
 
     // For PDF highlights, create the highlight effect by using an SVG placed
@@ -151,10 +176,16 @@ export class Highlighter {
    * Remove all highlights under a given root element.
    */
   removeAllHighlights() {
-    const highlights = Array.from(
-      this.root.querySelectorAll('hypothesis-highlight'),
+    const highlights = [this.root, ...this._shadowRoots].flatMap(root =>
+      Array.from(root.querySelectorAll('hypothesis-highlight')),
     );
     this.removeHighlights(highlights as HighlightElement[]);
+
+    for (const shadowRoot of this._shadowRoots) {
+      removeHighlightStyles(shadowRoot);
+      shadowRoot.host.classList.remove(showHighlightsClass);
+    }
+    this._shadowRoots.clear();
   }
 
   /**
@@ -200,6 +231,9 @@ export class Highlighter {
    */
   setHighlightsVisible(visible: boolean) {
     this.root.classList.toggle(showHighlightsClass, visible);
+    for (const { host } of this._shadowRoots) {
+      host.classList.toggle(showHighlightsClass, visible);
+    }
   }
 
   /**
@@ -462,6 +496,27 @@ function setHighlightsFocused(
 const showHighlightsClass = 'hypothesis-highlights-always-on';
 
 /**
+ * Return the elements at the given client coordinates, including elements in
+ * shadow roots.
+ */
+function elementsFromPoint(
+  root: Document | ShadowRoot,
+  x: number,
+  y: number,
+): Element[] {
+  return (
+    root
+      .elementsFromPoint(x, y)
+      // Browsers may also return elements outside of a shadow root.
+      .filter(el => el.getRootNode() === root)
+      .flatMap(el => {
+        const shadowRoot = pageShadowRoot(el);
+        return shadowRoot ? [el, ...elementsFromPoint(shadowRoot, x, y)] : [el];
+      })
+  );
+}
+
+/**
  * Get the visible highlight elements at the given client coordinates.
  */
 export function getHighlightsFromPoint(
@@ -471,13 +526,14 @@ export function getHighlightsFromPoint(
   const showHighlightsSelector = `.${showHighlightsClass}`;
 
   // Text highlights can be found via `elementsFromPoint`.
-  const textHighlights = document
-    .elementsFromPoint(x, y)
-    .filter(
-      el =>
-        el.localName === 'hypothesis-highlight' &&
-        el.closest(showHighlightsSelector),
-    ) as HighlightElement[];
+  const textHighlights = elementsFromPoint(document, x, y).filter(el => {
+    const root = el.getRootNode();
+    const container = nodeIsShadowRoot(root) ? root.host : el;
+    return (
+      el.localName === 'hypothesis-highlight' &&
+      container.closest(showHighlightsSelector)
+    );
+  }) as HighlightElement[];
 
   // Shape highlights have `pointer-events: none` so users can interact with
   // the content underneath. This makes them invisible to `elementsFromPoint`.

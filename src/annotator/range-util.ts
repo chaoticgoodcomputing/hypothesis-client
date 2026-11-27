@@ -1,4 +1,5 @@
-import { nodeIsText } from './util/node';
+import { openShadowRoots, pageShadowRoot } from './util/flat-tree';
+import { nodeIsElement, nodeIsShadowRoot, nodeIsText } from './util/node';
 
 /**
  * Return a range that spans from the earlier of a or b's start point to
@@ -23,6 +24,49 @@ function unionRanges(a: Range, b: Range): Range {
 }
 
 /**
+ * Return the selected range in a shadow root, given the `range` that
+ * `selection` reports in the document.
+ *
+ * Chrome and Safari report a selection in a shadow root as a collapsed range
+ * immediately before the shadow host. Firefox reports the actual range.
+ */
+function selectedRangeInShadowRoot(
+  selection: Selection,
+  range: Range,
+): Range | null {
+  const host = range.collapsed
+    ? range.startContainer.childNodes[range.startOffset]
+    : null;
+  if (!host || !nodeIsElement(host) || !pageShadowRoot(host)) {
+    return null;
+  }
+
+  let composedRange;
+  try {
+    [composedRange] = selection.getComposedRanges({
+      shadowRoots: openShadowRoots(host),
+    });
+  } catch {
+    // Not supported, or only with an older signature.
+    return null;
+  }
+
+  // A DOM range cannot span more than one tree.
+  const root = composedRange.startContainer.getRootNode();
+  if (
+    !nodeIsShadowRoot(root) ||
+    composedRange.endContainer.getRootNode() !== root
+  ) {
+    return null;
+  }
+
+  const shadowRange = new Range();
+  shadowRange.setStart(composedRange.startContainer, composedRange.startOffset);
+  shadowRange.setEnd(composedRange.endContainer, composedRange.endOffset);
+  return shadowRange;
+}
+
+/**
  * Return the currently selected {@link Range} or `null` if there is no
  * selection.
  */
@@ -44,6 +88,8 @@ export function selectedRange(
   for (let i = 1; i < selection.rangeCount; i++) {
     range = unionRanges(range, selection.getRangeAt(i));
   }
+
+  range = selectedRangeInShadowRoot(selection, range) ?? range;
 
   if (range.collapsed) {
     return null;

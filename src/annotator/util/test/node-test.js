@@ -1,4 +1,9 @@
-import { isEditableContext, nodeIsElement, nodeIsText } from '../node';
+import {
+  isEditableContext,
+  nodeIsElement,
+  nodeIsShadowRoot,
+  nodeIsText,
+} from '../node';
 
 describe('annotator/util/node', () => {
   describe('nodeIsElement', () => {
@@ -73,6 +78,16 @@ describe('annotator/util/node', () => {
     it('returns false for ordinary non-editable element', () => {
       const div = document.createElement('div');
       assert.isFalse(isEditableContext(div));
+    });
+  });
+
+  describe('nodeIsShadowRoot', () => {
+    it('returns true only for shadow roots', () => {
+      const host = document.createElement('div');
+      assert.isTrue(nodeIsShadowRoot(host.attachShadow({ mode: 'open' })));
+      assert.isFalse(nodeIsShadowRoot(document.createDocumentFragment()));
+      assert.isFalse(nodeIsShadowRoot(host));
+      assert.isFalse(nodeIsShadowRoot(null));
     });
   });
 });

@@ -48,13 +48,21 @@ type RenderedTextWithBrPositions = {
  * replaced by a space) along with the positions of those synthesized
  * spaces. The walk is in document order so `brPositionsInText` reflects
  * each `<br>` exactly once at the offset where its space lives in `text`.
+ *
+ * @param childNodes - Returns the children of an element in the tree to walk
+ * @param onTextNode - Called with each text node and its offset within `text`
  */
-export function renderedTextOf(root: Element): RenderedTextWithBrPositions {
+export function renderedTextOf(
+  root: Element,
+  childNodes = (element: Element): Node[] => Array.from(element.childNodes),
+  onTextNode?: (node: Text, start: number) => void,
+): RenderedTextWithBrPositions {
   let text = '';
   const brPositionsInText: number[] = [];
 
   const walk = (node: Node) => {
     if (node.nodeType === Node.TEXT_NODE) {
+      onTextNode?.(node as Text, text.length);
       text += node.textContent ?? '';
       return;
     }
@@ -67,7 +75,7 @@ export function renderedTextOf(root: Element): RenderedTextWithBrPositions {
       text += ' ';
       return;
     }
-    for (const child of Array.from(node.childNodes)) {
+    for (const child of childNodes(element)) {
       walk(child);
     }
   };

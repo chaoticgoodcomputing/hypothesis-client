@@ -152,6 +152,19 @@ export type TextQuoteAnchorContext = {
 };
 
 /**
+ * Number of characters around a quote to capture as context. We currently
+ * always use a fixed amount, but it would be better if this code was aware
+ * of logical boundaries in the document (paragraph, article etc.) to avoid
+ * capturing text unrelated to the quote.
+ *
+ * In regular prose the ideal content would often be the surrounding sentence.
+ * This is a natural unit of meaning which enables displaying quotes in
+ * context even when the document is not available. We could use `Intl.Segmenter`
+ * for this when available.
+ */
+export const QUOTE_CONTEXT_LENGTH = 32;
+
+/**
  * Converts between `TextQuoteSelector` selectors and `Range` objects.
  */
 export class TextQuoteAnchor {
@@ -187,28 +200,17 @@ export class TextQuoteAnchor {
     const rawStart = textRange.start.offset;
     const rawEnd = textRange.end.offset;
 
-    // Number of characters around the quote to capture as context. We currently
-    // always use a fixed amount, but it would be better if this code was aware
-    // of logical boundaries in the document (paragraph, article etc.) to avoid
-    // capturing text unrelated to the quote.
-    //
-    // In regular prose the ideal content would often be the surrounding sentence.
-    // This is a natural unit of meaning which enables displaying quotes in
-    // context even when the document is not available. We could use `Intl.Segmenter`
-    // for this when available.
-    const contextLen = 32;
-
     const exact = renderedTextFromRange(range);
     const prefixRange = TextRange.fromOffsets(
       root,
-      Math.max(0, rawStart - contextLen),
+      Math.max(0, rawStart - QUOTE_CONTEXT_LENGTH),
       rawStart,
     ).toRange();
     const prefix = renderedTextFromRange(prefixRange);
     const suffixRange = TextRange.fromOffsets(
       root,
       rawEnd,
-      Math.min(rawText.length, rawEnd + contextLen),
+      Math.min(rawText.length, rawEnd + QUOTE_CONTEXT_LENGTH),
     ).toRange();
     const suffix = renderedTextFromRange(suffixRange);
 

@@ -903,6 +903,101 @@ describe('annotator/highlighter', () => {
     });
   });
 
+  describe('in shadow DOM', () => {
+    const visibleClass = 'hypothesis-highlights-always-on';
+    let container;
+    let highlighter;
+    let host;
+    let stylesheet;
+
+    beforeEach(() => {
+      // Stylesheet added to the document by the boot script.
+      stylesheet = document.createElement('link');
+      stylesheet.rel = 'stylesheet';
+      stylesheet.href = '/build/styles/highlights.css?abc123';
+      document.head.append(stylesheet);
+
+      container = document.createElement('div');
+      host = document.createElement('div');
+      host.attachShadow({ mode: 'open' }).innerHTML = '<p>One</p><p>Two</p>';
+      container.append(host);
+      document.body.append(container);
+      highlighter = new Highlighter(container);
+    });
+
+    afterEach(() => {
+      container.remove();
+      stylesheet.remove();
+    });
+
+    function highlight(el) {
+      const range = new Range();
+      range.selectNodeContents(el);
+      return highlighter.highlightRange(range)[0];
+    }
+
+    function stylesheetURLs() {
+      const links = host.shadowRoot.querySelectorAll('link');
+      return [...links].map(link => link.href);
+    }
+
+    it('adds stylesheet to shadow root once', () => {
+      const [one, two] = host.shadowRoot.querySelectorAll('p');
+      highlight(one);
+      highlight(two);
+      assert.deepEqual(stylesheetURLs(), [stylesheet.href]);
+    });
+
+    it('does not add stylesheet if it is not in the document', () => {
+      stylesheet.remove();
+      highlight(host.shadowRoot.querySelector('p'));
+      assert.deepEqual(stylesheetURLs(), []);
+    });
+
+    it('sets visibility of highlights', () => {
+      highlighter.setHighlightsVisible(true);
+      highlight(host.shadowRoot.querySelector('p'));
+      assert.isTrue(host.classList.contains(visibleClass));
+
+      highlighter.setHighlightsVisible(false);
+      assert.isFalse(host.classList.contains(visibleClass));
+
+      highlighter.setHighlightsVisible(true);
+      assert.isTrue(host.classList.contains(visibleClass));
+    });
+
+    it('removes highlights and styling', () => {
+      highlighter.setHighlightsVisible(true);
+      highlight(host.shadowRoot.querySelector('p'));
+
+      highlighter.removeAllHighlights();
+
+      assert.equal(host.shadowRoot.innerHTML, '<p>One</p><p>Two</p>');
+      assert.isFalse(host.classList.contains(visibleClass));
+    });
+
+    it('gets visible highlights at point', () => {
+      const inner = document.createElement('div');
+      inner.attachShadow({ mode: 'open' }).innerHTML = '<p>Inner</p>';
+      host.shadowRoot.append(inner);
+
+      for (const root of [host.shadowRoot, inner.shadowRoot]) {
+        const hl = highlight(root.querySelector('p'));
+        const { left, top } = hl.getBoundingClientRect();
+        highlighter.setHighlightsVisible(true);
+        assert.deepEqual(
+          highlighter.getHighlightsFromPoint(left + 1, top + 1),
+          [hl],
+        );
+        highlighter.setHighlightsVisible(false);
+        assert.deepEqual(
+          highlighter.getHighlightsFromPoint(left + 1, top + 1),
+          [],
+        );
+      }
+    });
+  });
+
   describe('getBoundingClientRect', () => {
     it('returns the bounding box of all the highlight client rectangles', () => {
       const rects = [

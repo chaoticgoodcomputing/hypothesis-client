@@ -79,6 +79,27 @@ function loadStyles(shadowRoot: ShadowRoot): Promise<void> {
   });
 }
 
+/** Selector for the stylesheet for highlights, added by the boot script. */
+const highlightStyles =
+  'link[rel="stylesheet"][href*="/build/styles/highlights.css"]';
+
+/**
+ * Add the stylesheet for highlights to a shadow root in the page.
+ */
+export function addHighlightStyles(shadowRoot: ShadowRoot) {
+  const link = document.querySelector(highlightStyles);
+  if (link && !shadowRoot.querySelector(highlightStyles)) {
+    shadowRoot.append(link.cloneNode());
+  }
+}
+
+/**
+ * Remove the stylesheet added by {@link addHighlightStyles}.
+ */
+export function removeHighlightStyles(shadowRoot: ShadowRoot) {
+  shadowRoot.querySelector(highlightStyles)?.remove();
+}
+
 export type ShadowRootContainer = {
   shadowRoot: ShadowRoot;
 

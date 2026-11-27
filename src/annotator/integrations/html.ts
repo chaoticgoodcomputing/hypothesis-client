@@ -11,8 +11,11 @@ import type {
 } from '../../types/annotator';
 import type { Selector } from '../../types/api';
 import { anchor, describe } from '../anchoring/html';
+import * as shadowDOM from '../anchoring/shadow-dom';
 import { TextRange } from '../anchoring/text-range';
+import { openShadowRoots } from '../util/flat-tree';
 import { NavigationObserver } from '../util/navigation-observer';
+import { nodeIsShadowRoot } from '../util/node';
 import { scrollElementIntoView } from '../util/scroll';
 import { HTMLMetadata } from './html-metadata';
 import {
@@ -110,12 +113,24 @@ export class HTMLIntegration
     this.featureFlags.on('flagsChanged', this._flagsChanged);
   }
 
-  anchor(root: Element, selectors: Selector[]): Promise<Range> {
+  async anchor(root: Element, selectors: Selector[]): Promise<Range> {
+    // Text in shadow roots is described only by a quote.
+    const [selector] = selectors;
+    if (
+      selectors.length === 1 &&
+      selector.type === 'TextQuoteSelector' &&
+      openShadowRoots(root).length > 0
+    ) {
+      return shadowDOM.anchor(root, selector);
+    }
     return anchor(root, selectors);
   }
 
   describe(root: Element, region: Range | Shape): Selector[] {
     if (region instanceof Range) {
+      if (nodeIsShadowRoot(region.startContainer.getRootNode())) {
+        return shadowDOM.describe(root, region);
+      }
       return describe(root, region);
     } else {
       throw new Error('Unsupported region type');
@@ -138,7 +153,12 @@ export class HTMLIntegration
     try {
       return TextRange.trimmedRange(range);
     } catch (err) {
-      if (err instanceof RangeError) {
+      // `TextRange` does not support text directly in a shadow root, which has
+      // no parent element.
+      const inShadowRoot = [range.startContainer, range.endContainer].some(
+        node => nodeIsShadowRoot(node) || nodeIsShadowRoot(node.parentNode),
+      );
+      if (err instanceof RangeError || inShadowRoot) {
         return null;
       }
       throw err;
