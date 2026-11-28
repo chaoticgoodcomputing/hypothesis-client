@@ -139,14 +139,44 @@ describe('HTMLIntegration', () => {
 
     [[position], [position, quote]].forEach(selectors => {
       it('anchors other selectors using HTML anchoring', async () => {
+        fakeHTMLAnchoring.anchor.resolves({ startContainer: root });
         await createIntegration().anchor(root, selectors);
         assert.calledWith(fakeHTMLAnchoring.anchor, root, selectors);
         assert.notCalled(fakeShadowDOMAnchoring.anchor);
       });
     });
 
+    it('anchors quote using shadow DOM anchoring if HTML anchoring fails', async () => {
+      fakeHTMLAnchoring.anchor.rejects(new Error('Failed'));
+      await createIntegration().anchor(root, [position, quote]);
+      assert.calledWith(fakeShadowDOMAnchoring.anchor, root, quote);
+    });
+
+    it('anchors quote using shadow DOM anchoring if text is not rendered', async () => {
+      const range = new Range();
+      host.append('Not rendered');
+      range.selectNodeContents(host.lastChild);
+      fakeHTMLAnchoring.anchor.resolves(range);
+      await createIntegration().anchor(root, [position, quote]);
+      assert.calledWith(fakeShadowDOMAnchoring.anchor, root, quote);
+    });
+
+    it('rejects if HTML anchoring fails and there is no quote or no shadow roots', async () => {
+      const error = new Error('Failed');
+      fakeHTMLAnchoring.anchor.rejects(error);
+      const integration = createIntegration();
+      const anchor = selectors =>
+        integration.anchor(root, selectors).catch(err => err);
+
+      assert.equal(await anchor([position]), error);
+      host.remove();
+      assert.equal(await anchor([position, quote]), error);
+      assert.notCalled(fakeShadowDOMAnchoring.anchor);
+    });
+
     it('anchors a lone quote using HTML anchoring if there are no shadow roots', async () => {
       host.remove();
+      fakeHTMLAnchoring.anchor.resolves({ startContainer: root });
       await createIntegration().anchor(root, [quote]);
       assert.calledWith(fakeHTMLAnchoring.anchor, root, [quote]);
       assert.notCalled(fakeShadowDOMAnchoring.anchor);

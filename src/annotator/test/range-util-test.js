@@ -370,6 +370,14 @@ describe('annotator/range-util', () => {
       assert.isNull(selectedRange(selection));
     });
 
+    ['forward', 'backward'].forEach(direction => {
+      it('gets direction of selection', () => {
+        const selection = createSelection(createRange(text, 0, 6));
+        selection.direction = direction;
+        assert.equal(isSelectionBackwards(selection), direction === 'backward');
+      });
+    });
+
     it('does not call `getComposedRanges` for selections outside shadow roots', () => {
       const selection = createSelection();
 

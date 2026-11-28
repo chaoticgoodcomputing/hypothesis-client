@@ -11,10 +11,12 @@ describe('HighlightClusterController', () => {
   let toolbarProps;
   let container;
   let controllers;
+  let fakeHighlighter;
 
   const createToolbar = options => {
     const controller = new HighlightClusterController(container, {
       features: fakeFeatures,
+      highlighter: fakeHighlighter,
       ...options,
     });
     controllers.push(controller);
@@ -27,6 +29,10 @@ describe('HighlightClusterController', () => {
     fakeFeatures = new FeatureFlags();
     fakeSetProperty = sinon.stub(document.documentElement.style, 'setProperty');
     fakeUpdateClusters = sinon.stub();
+    fakeHighlighter = {
+      shadowRoots: sinon.stub().returns([]),
+      setShadowRootsClass: sinon.stub(),
+    };
 
     container = document.createElement('div');
     toolbarProps = {};
@@ -105,6 +111,41 @@ describe('HighlightClusterController', () => {
         !container.classList.contains('hypothesis-highlights-clustered') &&
         toolbarProps.active === false
       );
+    });
+  });
+
+  describe('with highlights in shadow roots', () => {
+    let shadowRoot;
+
+    beforeEach(() => {
+      shadowRoot = document.createElement('div').attachShadow({ mode: 'open' });
+      fakeHighlighter.shadowRoots.returns([shadowRoot]);
+    });
+
+    it("sets the cluster class on the shadow roots' hosts", () => {
+      fakeFeatures.update({ styled_highlight_clusters: true });
+
+      createToolbar();
+
+      assert.calledWith(
+        fakeHighlighter.setShadowRootsClass,
+        'hypothesis-highlights-clustered',
+        true,
+      );
+    });
+
+    it('updates the clusters in each shadow root', () => {
+      const clock = sinon.useFakeTimers();
+      fakeFeatures.update({ styled_highlight_clusters: true });
+      const controller = createToolbar();
+
+      controller.scheduleClusterUpdates();
+      clock.tick(150);
+
+      assert.calledTwice(fakeUpdateClusters);
+      assert.calledWith(fakeUpdateClusters, container);
+      assert.calledWith(fakeUpdateClusters, shadowRoot);
+      clock.restore();
     });
   });
 

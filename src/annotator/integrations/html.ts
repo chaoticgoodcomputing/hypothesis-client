@@ -13,7 +13,7 @@ import type { Selector } from '../../types/api';
 import { anchor, describe } from '../anchoring/html';
 import * as shadowDOM from '../anchoring/shadow-dom';
 import { TextRange } from '../anchoring/text-range';
-import { openShadowRoots } from '../util/flat-tree';
+import { flatContains, openShadowRoots } from '../util/flat-tree';
 import { NavigationObserver } from '../util/navigation-observer';
 import { nodeIsShadowRoot } from '../util/node';
 import { scrollElementIntoView } from '../util/scroll';
@@ -123,7 +123,21 @@ export class HTMLIntegration
     ) {
       return shadowDOM.anchor(root, selector);
     }
-    return anchor(root, selectors);
+
+    // Other selectors may fail to anchor, or may match text in the light DOM
+    // which is not rendered, if the text is now in a shadow root.
+    const quote = selectors.find(s => s.type === 'TextQuoteSelector');
+    try {
+      const range = await anchor(root, selectors);
+      if (!quote || flatContains(root, range.startContainer)) {
+        return range;
+      }
+    } catch (err) {
+      if (!quote || openShadowRoots(root).length === 0) {
+        throw err;
+      }
+    }
+    return shadowDOM.anchor(root, quote);
   }
 
   describe(root: Element, region: Range | Shape): Selector[] {

@@ -132,6 +132,7 @@ describe('Guest', () => {
       removeAllHighlights: sinon.stub(),
       setHighlightsFocused: sinon.stub(),
       setHighlightsVisible: sinon.stub(),
+      shadowRoots: sinon.stub().returns([]),
     };
     FakeHighlighter = sinon.stub().returns(fakeHighlighter);
     hostFrame = {
@@ -1325,6 +1326,93 @@ describe('Guest', () => {
       assert.calledWith(sidebarRPC().call, 'hoverAnnotations', []);
     });
 
+    describe('hovering highlights within shadow roots', () => {
+      let host;
+      let shadowParagraph;
+
+      beforeEach(() => {
+        host = document.createElement('div');
+        host.attachShadow({ mode: 'open' }).innerHTML = '<p>Shadow text</p>';
+        shadowParagraph = host.shadowRoot.querySelector('p');
+        rootElement.append(host);
+        fakeHighlighter.shadowRoots.returns([host.shadowRoot]);
+        fakeIntegration.anchor.resolves(new Range());
+      });
+
+      async function createGuestWithShadowHighlights() {
+        const guest = createGuest();
+        await guest.anchor({
+          $tag: 'shadow-tag',
+          target: [
+            { selector: [{ type: 'TextQuoteSelector', exact: 'text' }] },
+          ],
+        });
+        sidebarRPC().call.resetHistory();
+        return guest;
+      }
+
+      function hoverCalls() {
+        return sidebarRPC()
+          .call.getCalls()
+          .filter(call => call.args[0] === 'hoverAnnotations');
+      }
+
+      it('focuses annotations when the pointer moves within a shadow root', async () => {
+        await createGuestWithShadowHighlights();
+
+        // Between elements of the shadow root, the events go no further.
+        shadowParagraph.dispatchEvent(
+          new MouseEvent('mouseover', {
+            bubbles: true,
+            clientX: 5,
+            clientY: 6,
+          }),
+        );
+        assert.calledWith(fakeHighlighter.getHighlightsFromPoint, 5, 6);
+        assert.calledWith(sidebarRPC().call, 'hoverAnnotations', [
+          'highlight-ann-tag',
+        ]);
+
+        shadowParagraph.dispatchEvent(
+          new MouseEvent('mouseout', { bubbles: true }),
+        );
+        assert.calledWith(sidebarRPC().call, 'hoverAnnotations', []);
+      });
+
+      it('tells the sidebar once of events which also reach the root', async () => {
+        await createGuestWithShadowHighlights();
+
+        shadowParagraph.dispatchEvent(
+          new MouseEvent('mouseover', { bubbles: true, composed: true }),
+        );
+        shadowParagraph.dispatchEvent(
+          new MouseEvent('mouseout', { bubbles: true, composed: true }),
+        );
+
+        assert.deepEqual(
+          hoverCalls().map(call => call.args[1]),
+          [['highlight-ann-tag'], []],
+        );
+      });
+
+      it('listens to each shadow root once', async () => {
+        const guest = await createGuestWithShadowHighlights();
+        await guest.anchor({
+          $tag: 'another-tag',
+          target: [
+            { selector: [{ type: 'TextQuoteSelector', exact: 'text' }] },
+          ],
+        });
+        sidebarRPC().call.resetHistory();
+
+        shadowParagraph.dispatchEvent(
+          new MouseEvent('mouseover', { bubbles: true }),
+        );
+
+        assert.equal(hoverCalls().length, 1);
+      });
+    });
+
     it('does not focus annotations in the sidebar when a non-highlight element is hovered', () => {
       fakeHighlighter.getHighlightsFromPoint.returns([]);
       createGuest();
@@ -2288,6 +2376,11 @@ describe('Guest', () => {
     createGuest();
 
     assert.calledOnce(FakeHighlightClusterController);
+    assert.calledWith(
+      FakeHighlightClusterController,
+      sinon.match.any,
+      sinon.match({ highlighter: fakeHighlighter }),
+    );
   });
 
   it('sends document metadata and URIs to sidebar', async () => {

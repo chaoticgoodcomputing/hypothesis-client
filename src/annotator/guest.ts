@@ -229,6 +229,9 @@ export class Guest
   private _drawTool: DrawTool;
   private _hostFrame: Window;
   private _highlightsVisible: boolean;
+
+  /** Shadow roots listened to by {@link _listenForHoverInShadowRoots}. */
+  private _hoverShadowRoots: WeakSet<ShadowRoot>;
   private _isAdderVisible: boolean;
   private _informHostOnNextSelectionClear: boolean;
   private _selectionObserver: SelectionObserver;
@@ -309,6 +312,7 @@ export class Guest
     this._annotatingEnabled = true;
     this._hostFrame = hostFrame;
     this._highlightsVisible = false;
+    this._hoverShadowRoots = new WeakSet();
     this._isAdderVisible = false;
     this._informHostOnNextSelectionClear = true;
     this.selectedRanges = [];
@@ -376,6 +380,7 @@ export class Guest
         this._integration.contentContainer(),
         {
           features: this.features,
+          highlighter: this._highlighter,
         },
       );
     }
@@ -479,18 +484,13 @@ export class Guest
 
     this._listeners.add(this.element, 'pointerdown', maybeCloseSidebar);
 
-    this._listeners.add(this.element, 'mouseover', ({ clientX, clientY }) => {
-      const tags = annotationsAtPoint(this._highlighter, clientX, clientY);
-      if (tags.length) {
-        this._sidebarRPC.call('hoverAnnotations', tags);
-      }
-    });
+    this._listeners.add(this.element, 'mouseover', event =>
+      this._hoverAnnotationsAtPoint(event),
+    );
 
-    this._listeners.add(this.element, 'mouseout', () => {
-      if (this._highlightsVisible) {
-        this._sidebarRPC.call('hoverAnnotations', []);
-      }
-    });
+    this._listeners.add(this.element, 'mouseout', () =>
+      this._unhoverAnnotations(),
+    );
 
     this._listeners.add(this.element, 'keydown', event => {
       this._handleShortcut(event);
@@ -906,6 +906,52 @@ export class Guest
 
   private _globalKeyboardListenerCleanup?: () => void;
 
+  /** Tell the sidebar which annotations' highlights are at the pointer. */
+  private _hoverAnnotationsAtPoint({ clientX, clientY }: MouseEvent) {
+    const tags = annotationsAtPoint(this._highlighter, clientX, clientY);
+    if (tags.length) {
+      this._sidebarRPC.call('hoverAnnotations', tags);
+    }
+  }
+
+  /** Tell the sidebar that no annotations' highlights are at the pointer. */
+  private _unhoverAnnotations() {
+    if (this._highlightsVisible) {
+      this._sidebarRPC.call('hoverAnnotations', []);
+    }
+  }
+
+  /**
+   * Listen for the pointer moving over highlights within shadow roots, as
+   * `element`'s listeners do outside them.
+   *
+   * A `mouseover` or `mouseout` between two elements of one shadow root is not
+   * dispatched beyond it, so `element`'s listeners don't hear it. One which is
+   * dispatched to `element` too is left to its listeners.
+   */
+  private _listenForHoverInShadowRoots() {
+    for (const shadowRoot of this._highlighter.shadowRoots()) {
+      if (this._hoverShadowRoots.has(shadowRoot)) {
+        continue;
+      }
+      this._hoverShadowRoots.add(shadowRoot);
+      const reachesElement = (event: Event) =>
+        event.composedPath().includes(this.element);
+      // `ShadowRoot`'s event types don't include mouse events, which it is
+      // dispatched as any node in their path is.
+      this._listeners.add(shadowRoot, 'mouseover', event => {
+        if (!reachesElement(event)) {
+          this._hoverAnnotationsAtPoint(event as MouseEvent);
+        }
+      });
+      this._listeners.add(shadowRoot, 'mouseout', event => {
+        if (!reachesElement(event)) {
+          this._unhoverAnnotations();
+        }
+      });
+    }
+  }
+
   /**
    * Anchor an annotation's selectors in the document.
    *
@@ -984,6 +1030,7 @@ export class Guest
         h._annotation = anchor.annotation;
       });
       anchor.highlights = highlights;
+      this._listenForHoverInShadowRoots();
 
       if (this._hoveredAnnotations.has(anchor.annotation.$tag)) {
         this._highlighter.setHighlightsFocused(highlights, true);

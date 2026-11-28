@@ -8,7 +8,7 @@
  *
  * See https://drafts.csswg.org/css-scoping/#flat-tree.
  */
-import { nodeIsElement } from './node';
+import { nodeIsElement, nodeIsShadowRoot } from './node';
 
 /**
  * Return the open shadow root of `element`, unless it belongs to the client.
@@ -48,4 +48,26 @@ export function flatChildNodes(element: Element): Node[] {
     }
   }
   return Array.from((pageShadowRoot(element) ?? element).childNodes);
+}
+
+/**
+ * Return true if `node` is `root`, or is rendered within it.
+ */
+export function flatContains(root: Node, node: Node): boolean {
+  let current: Node | null = node;
+  while (current && current !== root) {
+    const parent: Node | null = current.parentNode;
+    const slot: Node | null = (current as Element | Text).assignedSlot;
+    if (slot) {
+      current = slot;
+    } else if (nodeIsShadowRoot(parent)) {
+      current = parent.host;
+    } else if (parent && nodeIsElement(parent) && parent.shadowRoot) {
+      // Child of a shadow host which is not assigned to a slot.
+      return false;
+    } else {
+      current = parent;
+    }
+  }
+  return current === root;
 }

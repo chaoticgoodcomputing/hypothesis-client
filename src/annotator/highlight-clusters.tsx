@@ -4,6 +4,7 @@ import type {
 } from '../types/annotator';
 import type { HighlightCluster } from '../types/shared';
 import ClusterToolbar from './components/ClusterToolbar';
+import type { Highlighter } from './highlighter';
 import { updateClusters } from './highlighter';
 import { PreactContainer } from './util/preact-container';
 
@@ -68,11 +69,21 @@ export class HighlightClusterController implements Destroyable {
   private _container: PreactContainer;
   private _element: HTMLElement;
   private _features: IFeatureFlags;
+  private _highlighter: Highlighter;
   private _updateTimeout?: number;
 
-  constructor(element: HTMLElement, options: { features: IFeatureFlags }) {
+  /**
+   * @param element - Element containing the highlights to style
+   * @param options.highlighter - Highlighter whose highlights within shadow
+   *   roots are styled too
+   */
+  constructor(
+    element: HTMLElement,
+    options: { features: IFeatureFlags; highlighter: Highlighter },
+  ) {
     this._element = element;
     this._features = options.features;
+    this._highlighter = options.highlighter;
 
     this._container = new PreactContainer('highlight-cluster-toolbar', () =>
       this._render(),
@@ -133,6 +144,9 @@ export class HighlightClusterController implements Destroyable {
       return;
     }
     updateClusters(this._element);
+    for (const shadowRoot of this._highlighter.shadowRoots()) {
+      updateClusters(shadowRoot);
+    }
   }
 
   _isActive() {
@@ -144,6 +158,10 @@ export class HighlightClusterController implements Destroyable {
    */
   _activate(active: boolean) {
     this._element.classList.toggle('hypothesis-highlights-clustered', active);
+    this._highlighter.setShadowRootsClass(
+      'hypothesis-highlights-clustered',
+      active,
+    );
     this._container.render();
   }
 

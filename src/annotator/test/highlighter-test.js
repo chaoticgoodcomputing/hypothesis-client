@@ -976,6 +976,44 @@ describe('annotator/highlighter', () => {
       assert.isFalse(host.classList.contains(visibleClass));
     });
 
+    it('toggles class on hosts of shadow roots', () => {
+      const [one, two] = host.shadowRoot.querySelectorAll('p');
+      highlight(one);
+      highlighter.setShadowRootsClass('foo', true);
+      assert.isTrue(host.classList.contains('foo'));
+      assert.isFalse(container.classList.contains('foo'));
+      highlight(two);
+      highlighter.setShadowRootsClass('foo', false);
+      assert.isFalse(host.classList.contains('foo'));
+    });
+
+    it('removes styling once shadow root has no highlights or is removed', () => {
+      const [one, two] = [...host.shadowRoot.querySelectorAll('p')].map(
+        highlight,
+      );
+      assert.deepEqual(highlighter.shadowRoots(), [host.shadowRoot]);
+
+      highlighter.removeHighlights([one]);
+      assert.deepEqual(stylesheetURLs(), [stylesheet.href]);
+      highlighter.removeHighlights([two]);
+      assert.deepEqual(stylesheetURLs(), []);
+      assert.deepEqual(highlighter.shadowRoots(), []);
+
+      highlight(host.shadowRoot.querySelector('p'));
+      host.remove();
+      highlighter.removeHighlights([]);
+      assert.deepEqual(highlighter.shadowRoots(), []);
+    });
+
+    it('updates clusters', () => {
+      const [one] = host.shadowRoot.querySelectorAll('p');
+      const outer = highlight(one);
+      const inner = highlight(outer);
+      updateClusters(host.shadowRoot);
+      assert.equal(outer.dataset.nestingLevel, '0');
+      assert.equal(inner.dataset.nestingLevel, '1');
+    });
+
     it('gets visible highlights at point', () => {
       const inner = document.createElement('div');
       inner.attachShadow({ mode: 'open' }).innerHTML = '<p>Inner</p>';

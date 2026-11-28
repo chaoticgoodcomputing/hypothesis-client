@@ -1,4 +1,9 @@
-import { flatChildNodes, openShadowRoots, pageShadowRoot } from '../flat-tree';
+import {
+  flatChildNodes,
+  flatContains,
+  openShadowRoots,
+  pageShadowRoot,
+} from '../flat-tree';
 
 function createHost(html, tag = 'div') {
   const host = document.createElement(tag);
@@ -59,6 +64,26 @@ describe('annotator/util/flat-tree', () => {
 
       host.append('Assigned');
       assert.deepEqual(flatChildNodes(slot), [host.firstChild]);
+    });
+  });
+
+  describe('flatContains', () => {
+    it('returns true if node is rendered in root', () => {
+      const host = createHost('<p>Text</p><slot name="a"></slot>');
+      host.innerHTML = '<b slot="a">Assigned</b><i>Not rendered</i>';
+      const root = document.createElement('div');
+      root.append('Text', host);
+
+      for (const node of [
+        root,
+        root.firstChild,
+        host.shadowRoot.querySelector('p').firstChild,
+        host.querySelector('b').firstChild,
+      ]) {
+        assert.isTrue(flatContains(root, node));
+      }
+      assert.isFalse(flatContains(root, host.querySelector('i').firstChild));
+      assert.isFalse(flatContains(host, root));
     });
   });
 });

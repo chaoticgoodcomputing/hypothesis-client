@@ -102,6 +102,16 @@ export function selectedRange(
  * in document order.
  */
 export function isSelectionBackwards(selection: Selection) {
+  // The anchor and focus of a selection in a shadow root may both be reported
+  // as its host.
+  const { direction } = selection;
+  if (direction === 'forward' || direction === 'backward') {
+    const range = selectedRange(selection);
+    if (range && nodeIsShadowRoot(range.startContainer.getRootNode())) {
+      return direction === 'backward';
+    }
+  }
+
   if (selection.focusNode === selection.anchorNode) {
     return selection.focusOffset < selection.anchorOffset;
   }

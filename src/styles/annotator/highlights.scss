@@ -141,7 +141,8 @@
 
 // Configure clustered highlight styling. The `.hypothesis-highlights-clustered`
 // class is managed by `highlight-clusters`
-.hypothesis-highlights-clustered {
+.hypothesis-highlights-clustered,
+:host(.hypothesis-highlights-clustered) {
   .hypothesis-highlight,
   .hypothesis-svg-highlight {
     // When clustered highlights are active, use an opaque color for focused

@@ -34,22 +34,63 @@ export class Highlighter {
   /** Shadow roots within {@link root} which contain highlights. */
   private _shadowRoots: Set<ShadowRoot>;
 
+  /** Classes set on the hosts of {@link _shadowRoots}. */
+  private _shadowRootsClasses: Set<string>;
+
   constructor(root: HTMLElement = document.body) {
     this.root = root;
     this._shadowRoots = new Set();
+    this._shadowRootsClasses = new Set();
+  }
+
+  /**
+   * Return shadow roots within {@link root} which contain highlights.
+   */
+  shadowRoots(): ShadowRoot[] {
+    return [...this._shadowRoots];
+  }
+
+  /**
+   * Toggle a class which styles highlights on the hosts of shadow roots which
+   * contain highlights, including those added later.
+   */
+  setShadowRootsClass(className: string, enabled: boolean) {
+    if (enabled) {
+      this._shadowRootsClasses.add(className);
+    } else {
+      this._shadowRootsClasses.delete(className);
+    }
+    for (const { host } of this._shadowRoots) {
+      host.classList.toggle(className, enabled);
+    }
   }
 
   /**
    * Style highlights in a shadow root, which the document's styles and the
-   * class set on {@link root} do not reach.
+   * classes set on {@link root} do not reach.
    */
   private _addShadowRoot(shadowRoot: ShadowRoot) {
     this._shadowRoots.add(shadowRoot);
     addHighlightStyles(shadowRoot);
-    shadowRoot.host.classList.toggle(
-      showHighlightsClass,
-      this.root.classList.contains(showHighlightsClass),
-    );
+    shadowRoot.host.classList.add(...this._shadowRootsClasses);
+  }
+
+  /**
+   * Remove styling from shadow roots which no longer contain highlights, or are
+   * no longer in the page.
+   */
+  private _removeUnusedShadowRoots() {
+    for (const shadowRoot of this._shadowRoots) {
+      if (
+        shadowRoot.host.isConnected &&
+        shadowRoot.querySelector('hypothesis-highlight')
+      ) {
+        continue;
+      }
+      this._shadowRoots.delete(shadowRoot);
+      removeHighlightStyles(shadowRoot);
+      shadowRoot.host.classList.remove(...this._shadowRootsClasses);
+    }
   }
 
   /**
@@ -180,12 +221,6 @@ export class Highlighter {
       Array.from(root.querySelectorAll('hypothesis-highlight')),
     );
     this.removeHighlights(highlights as HighlightElement[]);
-
-    for (const shadowRoot of this._shadowRoots) {
-      removeHighlightStyles(shadowRoot);
-      shadowRoot.host.classList.remove(showHighlightsClass);
-    }
-    this._shadowRoots.clear();
   }
 
   /**
@@ -204,6 +239,7 @@ export class Highlighter {
         h.svgHighlight.remove();
       }
     }
+    this._removeUnusedShadowRoots();
   }
 
   /**
@@ -231,9 +267,7 @@ export class Highlighter {
    */
   setHighlightsVisible(visible: boolean) {
     this.root.classList.toggle(showHighlightsClass, visible);
-    for (const { host } of this._shadowRoots) {
-      host.classList.toggle(showHighlightsClass, visible);
-    }
+    this.setShadowRootsClass(showHighlightsClass, visible);
   }
 
   /**
@@ -588,9 +622,13 @@ export function getBoundingClientRect(collection: HTMLElement[]): Rect {
  * Add metadata and manipulate ordering of all highlights in `element` to
  * allow styling of nested, clustered highlights.
  */
-export function updateClusters(element: Element) {
+export function updateClusters(element: Element | ShadowRoot) {
   setNestingData(getHighlights(element));
-  updateSVGHighlightOrdering(element);
+
+  // SVG highlights are drawn for PDF pages, which are not within shadow roots.
+  if (!nodeIsShadowRoot(element)) {
+    updateSVGHighlightOrdering(element);
+  }
 }
 
 /**
@@ -609,13 +647,15 @@ const isHighlightElement = (el: Element): boolean =>
  * Otherwise, return all HighlightElements that have no parent HighlightElement,
  * i.e. the outermost highlights within `element`.
  */
-function getHighlights(element: Element) {
+function getHighlights(element: Element | ShadowRoot) {
   let highlights;
-  if (isHighlightElement(element)) {
+  if (!nodeIsShadowRoot(element) && isHighlightElement(element)) {
     highlights = Array.from(element.children).filter(isHighlightElement);
   } else {
     highlights = Array.from(
-      element.getElementsByTagName('hypothesis-highlight'),
+      nodeIsShadowRoot(element)
+        ? element.querySelectorAll('hypothesis-highlight')
+        : element.getElementsByTagName('hypothesis-highlight'),
     ).filter(
       highlight =>
         !highlight.parentElement ||
